@@ -1,11 +1,21 @@
 import json
 from typing import List, Literal, Optional
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
-from . import db
+from . import commerce as cm, db
 from .security import check_pw, hash_pw, issue_token, user_from_token
 
-app = FastAPI(title="Twiggy Genie")
+from contextlib import asynccontextmanager
+from .mcp_server import mcp, mcp_asgi
+
+@asynccontextmanager
+async def lifespan(_):
+    async with mcp.session_manager.run():
+        yield
+
+app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
 db.init()
 
 Diet = Literal["veg", "jain", "eggetarian", "nonveg"]
@@ -32,10 +42,12 @@ class EvalProfile(BaseModel):
     city: str = ""
     budget: int = 500
 
-def current_user(authorization: Optional[str] = Header(None)):
-    if not authorization or not authorization.lower().startswith("bearer "):
+bearer = HTTPBearer(auto_error=False, description="Token from /api/auth/login, /api/auth/signup or /api/eval/token")
+
+def current_user(cred: Optional[HTTPAuthorizationCredentials] = Depends(bearer)):
+    if not cred:
         raise HTTPException(401, "Missing bearer token")
-    u = user_from_token(authorization[7:].strip())
+    u = user_from_token(cred.credentials.strip())
     if not u:
         raise HTTPException(401, "Invalid or expired token")
     return u
@@ -98,3 +110,68 @@ def eval_token(p: EvalProfile):
          json.dumps([a.lower() for a in p.allergens]), p.budget))
     c.commit(); uid = cur.lastrowid; c.close()
     return {"token": issue_token(uid, ttl=7 * 86400)}
+
+
+# ---------------- commerce REST API ----------------
+@app.exception_handler(cm.GenieError)
+def genie_error(_, e: cm.GenieError):
+    return JSONResponse(e.as_dict(), status_code=e.status)
+
+class CartAdd(BaseModel):
+    dish_id: str
+    qty: int = 1
+
+class PlaceBody(BaseModel):
+    confirmation_id: str
+    confirm_high_value: bool = False
+
+@app.get("/api/restaurants")
+def api_search(q: Optional[str] = None, cuisine: Optional[str] = None, veg: Optional[bool] = None,
+               max_price: Optional[float] = None, min_rating: Optional[float] = None,
+               max_eta: Optional[int] = None, city: Optional[str] = None,
+               lat: Optional[float] = None, lng: Optional[float] = None, u=Depends(current_user)):
+    return cm.search_restaurants(u, q, cuisine, veg, max_price, min_rating, max_eta, city, lat, lng)
+
+@app.get("/api/restaurants/{rid}/menu")
+def api_menu(rid: str, u=Depends(current_user)):
+    return cm.get_menu(u, rid)
+
+@app.get("/api/cart")
+def api_cart(u=Depends(current_user)):
+    return cm.view_cart(u)
+
+@app.post("/api/cart/items")
+def api_cart_add(b: CartAdd, u=Depends(current_user)):
+    return cm.add_to_cart(u, b.dish_id, b.qty)
+
+@app.delete("/api/cart/items/{dish_id}")
+def api_cart_remove(dish_id: str, qty: Optional[int] = None, u=Depends(current_user)):
+    return cm.remove_from_cart(u, dish_id, qty)
+
+@app.delete("/api/cart")
+def api_cart_clear(u=Depends(current_user)):
+    return cm.clear_cart(u)
+
+@app.post("/api/orders/preview")
+def api_preview(u=Depends(current_user)):
+    return cm.preview_order(u)
+
+@app.post("/api/orders")
+def api_place(b: PlaceBody, u=Depends(current_user)):
+    return cm.place_order(u, b.confirmation_id, b.confirm_high_value)
+
+@app.get("/api/orders")
+def api_orders(u=Depends(current_user)):
+    return cm.list_orders(u)
+
+@app.get("/api/orders/{oid}")
+def api_track(oid: str, u=Depends(current_user)):
+    return cm.track_order(u, oid)
+
+@app.post("/api/orders/{oid}/cancel")
+def api_cancel(oid: str, u=Depends(current_user)):
+    return cm.cancel_order(u, oid)
+
+
+# MCP endpoint at /mcp (must stay last: mounted at root as fallback)
+app.mount("/", mcp_asgi)
