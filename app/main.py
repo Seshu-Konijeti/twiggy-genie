@@ -2,9 +2,11 @@ import json
 from typing import List, Literal, Optional
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
-from . import commerce as cm, db
+from . import agent, commerce as cm, db
+from .llm import LLMError
 from .security import check_pw, hash_pw, issue_token, user_from_token
 
 from contextlib import asynccontextmanager
@@ -172,6 +174,29 @@ def api_track(oid: str, u=Depends(current_user)):
 def api_cancel(oid: str, u=Depends(current_user)):
     return cm.cancel_order(u, oid)
 
+
+# ---------------- agent + chat page ----------------
+import os as _os
+
+class ChatIn(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+
+@app.exception_handler(LLMError)
+def llm_error(_, e: LLMError):
+    return JSONResponse({"error": "LLM_UNAVAILABLE", "message": str(e)}, status_code=502)
+
+@app.post("/api/agent/chat")
+def api_chat(b: ChatIn, u=Depends(current_user)):
+    return agent.chat(u, b.message)
+
+@app.post("/api/agent/reset")
+def api_reset(u=Depends(current_user)):
+    agent.reset(u); cm.clear_cart(u)
+    return {"ok": True}
+
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse(_os.path.join(_os.path.dirname(__file__), "static", "index.html"))
 
 # MCP endpoint at /mcp (must stay last: mounted at root as fallback)
 app.mount("/", mcp_asgi)

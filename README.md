@@ -28,4 +28,10 @@ Get a test token: `POST /api/eval/token`, then connect a real client:
 - Claude Desktop (claude_desktop_config.json): `"command": "npx", "args": ["mcp-remote", "http://localhost:8000/mcp", "--header", "Authorization: Bearer <token>"]`
 - Script: `python -m scripts.mcp_smoke http://localhost:8000/mcp <token>`
 
-Status: auth, commerce API, MCP server done. Agent, injection handling, evals pending.
+## Agent (Day 4)
+Chat page at `/`, API at `POST /api/agent/chat` {"message": "..."} (bearer token). Needs `LLM_API_KEY` in `.env` (see `.env.example`).
+Safety is in code: the LLM cannot call place_order. Only the server places an order, and only after the user's own message is a clear
+"yes" to a cart preview the server showed. Totals above Rs 2000 need a second yes. Diet, allergen and closed-restaurant rules sit in
+`app/commerce.py`, so no prompt can bypass them.
+
+Status: auth, commerce API, MCP server, agent done. Injection handling, evals, deploy pending.

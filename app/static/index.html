@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Twiggy Genie</title>
+<style>
+:root{--bg:#fff;--fg:#1c1c1c;--mut:#666;--card:#f4f4f6;--acc:#fc8019;--me:#ffe7d1}
+@media(prefers-color-scheme:dark){:root{--bg:#16171a;--fg:#eee;--mut:#9aa;--card:#23252a;--acc:#fc8019;--me:#4a3220}}
+body{margin:0;font:15px system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+.w{max-width:720px;margin:0 auto;padding:16px}h1{margin:0 0 12px;font-size:22px}
+.card{background:var(--card);border-radius:12px;padding:14px;margin-bottom:12px}
+input,select,button,textarea{font:inherit;padding:9px;border-radius:8px;border:1px solid #8884;background:var(--bg);color:var(--fg)}
+button{background:var(--acc);color:#fff;border:0;cursor:pointer}button.s{background:#8885;color:var(--fg)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.row>*{flex:1;min-width:120px}
+#log{min-height:260px;max-height:55vh;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.m{padding:9px 12px;border-radius:12px;white-space:pre-wrap;max-width:88%}.u{background:var(--me);align-self:flex-end}.a{background:var(--card)}
+.t{font-size:12px;color:var(--mut)}#err{color:#d33}
+</style></head><body><div class="w"><h1>Twiggy Genie</h1>
+<div id="auth" class="card"><b>Start</b>
+<div class="row"><input id="em" placeholder="email"><input id="pw" type="password" placeholder="password (6+)"></div>
+<div class="row"><select id="diet"><option>veg</option><option>jain</option><option>eggetarian</option><option selected>nonveg</option></select>
+<input id="al" placeholder="allergens, comma separated"><input id="city" placeholder="city" value="Bengaluru"><input id="bud" type="number" value="500"></div>
+<div class="row"><button id="su">Sign up</button><button id="li" class="s">Log in</button><button id="demo" class="s">Quick demo user</button></div><div id="err"></div></div>
+<div id="app" class="card" style="display:none"><div id="log"></div>
+<div class="row" style="margin-top:10px"><input id="msg" placeholder="e.g. order something spicy under 300, no peanuts"><button id="send" style="flex:0 0 90px">Send</button><button id="rs" class="s" style="flex:0 0 90px">Reset</button></div></div>
+</div><script>
+let tok=null;const $=i=>document.getElementById(i);
+async function api(p,m,b){const r=await fetch(p,{method:m,headers:{'content-type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{})},body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.message||j.detail||r.status);return j}
+function prof(){return{diet:$('diet').value,allergens:$('al').value.split(',').map(s=>s.trim()).filter(Boolean),city:$('city').value,budget:+$('bud').value||500}}
+function ready(){$('auth').style.display='none';$('app').style.display='block';add('a','Hi! Tell me what you feel like eating.')}
+function add(c,t,tr){const d=document.createElement('div');d.className='m '+c;d.textContent=t;if(tr&&tr.length){const x=document.createElement('div');x.className='t';x.textContent='tools: '+tr.map(z=>z.tool+(z.ok===false?'(blocked: '+z.error+')':'')).join(' > ');d.appendChild(x)}$('log').appendChild(d);$('log').scrollTop=1e9;return d}
+async function go(f){$('err').textContent='';try{const j=await f();tok=j.token;ready()}catch(e){$('err').textContent=e.message}}
+$('su').onclick=()=>go(()=>api('/api/auth/signup','POST',{email:$('em').value,password:$('pw').value,...prof()}));
+$('li').onclick=()=>go(()=>api('/api/auth/login','POST',{email:$('em').value,password:$('pw').value}));
+$('demo').onclick=()=>go(()=>api('/api/eval/token','POST',prof()));
+async function send(){const t=$('msg').value.trim();if(!t)return;$('msg').value='';add('u',t);const th=add('a','thinking...');try{const j=await api('/api/agent/chat','POST',{message:t});th.remove();const d=add('a',j.reply,j.trace);if(j.llm_calls){const x=document.createElement('div');x.className='t';x.textContent=j.llm_calls+' model calls, '+(j.latency_ms/1000).toFixed(1)+'s';d.appendChild(x)}}catch(e){th.remove();add('a','Error: '+e.message)}}
+$('send').onclick=send;$('msg').onkeydown=e=>{if(e.key==='Enter')send()};
+$('rs').onclick=async()=>{await api('/api/agent/reset','POST');$('log').innerHTML='';add('a','Reset. What would you like?')};
+</script></body></html>
