@@ -44,4 +44,6 @@ One failure and what I changed: PASTE_ONE_FAILURE_AND_FIX_HERE
 - I ran and read the tests and changed: EDIT_THIS_WITH_YOUR_OWN_CHANGES
 
 ## Deploy
-`render.yaml` is included (Render free web service). Set `LLM_API_KEY` and `LLM_MODEL` in the dashboard. Details in ARCHITECTURE.md.
+Deployed as a Docker container (see `Dockerfile`) on SnapDeploy's free plan. Free host limits: it sleeps after 15 min idle and the first
+request after sleep takes about 60 to 90 seconds; users and orders reset when the container restarts (the dataset reloads itself on start).
+`render.yaml` is included as an alternative (Render free web service). Environment variables: `LLM_API_KEY`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_REASONING_EFFORT`.

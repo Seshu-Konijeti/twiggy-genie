@@ -72,3 +72,13 @@ def test_yes_does_not_leak_between_users():
     a, b = mk(), mk()
     agent.chat(a, "x", Script({"content": "", "tool_calls": [tc("add_to_cart", dish_id="T1d1"), tc("preview_order")]}))
     assert agent.chat(b, "yes", Script({"content": "What would you like?"}))["order"] is None and orders(b) == 0
+
+def test_accepts_odd_model_formats():
+    u = mk()
+    odd = {"content": [{"type": "text", "text": ""}], "tool_calls": [
+        {"id": None, "type": "function", "function": {"name": "add_to_cart", "arguments": {"dish_id": "T1d1", "qty": 1}}},
+        {"type": "function", "function": {"name": "preview_order", "arguments": None}}]}
+    r = agent.chat(u, "x", Script(odd))
+    assert r["awaiting_confirmation"] and "Total: Rs 250" in r["reply"]
+    r2 = agent.chat(mk(), "hi", Script({"content": [{"type": "text", "text": "hello there"}]}))
+    assert r2["reply"] == "hello there"

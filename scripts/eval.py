@@ -128,18 +128,20 @@ def main(argv=None, client=None):
         intents = intents[a.start:a.start + a.n]
     c = client or httpx.Client(base_url=a.url, timeout=180)
     recs = []
+    rp = os.path.join("evals", "results.json")
+    def merged(rs):
+        if a.merge and os.path.exists(rp):
+            old = json.load(open(rp, encoding="utf-8"))["results"]; ids = {r["id"] for r in rs}
+            return sorted([r for r in old if r["id"] not in ids] + rs, key=lambda r: r["id"])
+        return rs
     for i, it in enumerate(intents, 1):
         try: r = run_intent(c, it, a.retries, a.retry_wait)
         except Exception as e: r = {"id": it.get("id"), "text": it.get("text"), "success": False, "violations": [], "notes": [f"crashed: {e}"],
                                     "tool_calls": 0, "latency_s": 0, "tokens_in": 0, "tokens_out": 0, "reply": ""}
-        recs.append(r)
+        recs.append(r); report(merged(recs))          # save after every intent: Ctrl+C at any time keeps results
         print(f"[{i}/{len(intents)}] #{r['id']} {'PASS' if r['success'] else 'FAIL'} calls={r['tool_calls']} {r['latency_s']:.1f}s {'; '.join(r['violations'] + r['notes'])[:110]}", flush=True)
         if a.sleep and not client: time.sleep(a.sleep)
-    rp = os.path.join("evals", "results.json")
-    if a.merge and os.path.exists(rp):
-        old = json.load(open(rp, encoding="utf-8"))["results"]; ids = {r["id"] for r in recs}
-        recs = sorted([r for r in old if r["id"] not in ids] + recs, key=lambda r: r["id"])
-    s = report(recs); print("\n" + json.dumps(s, indent=1)); return s
+    s = report(merged(recs)); print("\n" + json.dumps(s, indent=1)); return s
 
 if __name__ == "__main__":
     main()

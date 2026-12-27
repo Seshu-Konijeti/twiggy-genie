@@ -1,0 +1,49 @@
+{
+ "summary": {
+  "intents_run": 2,
+  "llm_infra_errors_excluded": 0,
+  "intents_scored": 2,
+  "task_success": "0/2 (0%)",
+  "constraint_violations": 0,
+  "intents_with_violation": 0,
+  "avg_tool_calls": 0,
+  "avg_latency_s": 0.0,
+  "p95_latency_s": 0.0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "est_cost_usd": 0.0,
+  "cost_note": "assumed USD 0.3 in / 2.5 out per 1M tokens; actual cost is 0 on a free tier",
+  "unchecked_expectation_keys": []
+ },
+ "results": [
+  {
+   "id": 1,
+   "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+   "tool_calls": 0,
+   "latency_s": 0.0,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "violations": [],
+   "success": false,
+   "notes": [
+    "chat HTTP 500: Internal Server Error"
+   ],
+   "reply": "Internal Server Error",
+   "infra_error": false
+  },
+  {
+   "id": 2,
+   "text": "get me a light jain lunch",
+   "success": false,
+   "violations": [],
+   "notes": [
+    "crashed: [WinError 10061] No connection could be made because the target machine actively refused it"
+   ],
+   "tool_calls": 0,
+   "latency_s": 0,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "reply": ""
+  }
+ ]
+}

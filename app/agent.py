@@ -106,6 +106,25 @@ def _preview_text(u, p):
     lines.append("Reply YES to place it, or tell me what to change.")
     return "\n".join(lines)
 
+def _text(c):
+    """Model 'content' may be a string, None, or a list of parts. Always return a string."""
+    if c is None: return ""
+    if isinstance(c, str): return c
+    if isinstance(c, list):
+        return "".join(p.get("text", "") if isinstance(p, dict) else str(p) for p in c)
+    return str(c)
+
+def _args(raw):
+    """Tool arguments may be a JSON string, a dict, or empty."""
+    if isinstance(raw, dict): return raw
+    if isinstance(raw, str) and raw.strip():
+        try:
+            v = json.loads(raw)
+            return v if isinstance(v, dict) else {}
+        except json.JSONDecodeError:
+            return {}
+    return {}
+
 def _session(u):
     return SESSIONS.setdefault(u["id"], {"messages": [], "pending": None})
 
@@ -156,19 +175,18 @@ def chat(u, text, llm=None):
         m = llm(msgs, TOOLS); out["llm_calls"] += 1; _u = m.pop("_usage", None) or {}; out["prompt_tokens"] += _u.get("prompt_tokens", 0); out["completion_tokens"] += _u.get("completion_tokens", 0); out["latency_ms"] = int((time.time() - t0) * 1000)
         calls = m.get("tool_calls") or []
         for i, c in enumerate(calls):
-            c.setdefault("id", f"call_{len(S['messages'])}_{i}")
+            if not c.get("id"): c["id"] = f"call_{len(S['messages'])}_{i}"
+            if not isinstance(c.get("function"), dict): c["function"] = {"name": "unknown", "arguments": "{}"}
+            if isinstance(c["function"].get("arguments"), dict): c["function"]["arguments"] = json.dumps(c["function"]["arguments"])
         if not calls:
-            out["reply"] = (m.get("content") or "").strip() or "Sorry, I did not get that. Could you rephrase?"
+            out["reply"] = _text(m.get("content")).strip() or "Sorry, I did not get that. Could you rephrase?"
             S["messages"].append({"role": "assistant", "content": out["reply"]})
             return out
-        S["messages"].append({"role": "assistant", "content": m.get("content") or "", "tool_calls": calls})
+        S["messages"].append({"role": "assistant", "content": _text(m.get("content")), "tool_calls": calls})
         stop = None
         for c in calls:
-            name = c["function"]["name"]
-            try:
-                args = json.loads(c["function"].get("arguments") or "{}")
-            except json.JSONDecodeError:
-                args = {}
+            name = c["function"].get("name") or "unknown"
+            args = _args(c["function"].get("arguments"))
             if name == "ask_user":
                 res = {"asked": True}
                 stop = stop or ("ask", str(args.get("question", "Could you tell me more?")))

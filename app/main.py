@@ -188,7 +188,13 @@ def llm_error(_, e: LLMError):
 
 @app.post("/api/agent/chat")
 def api_chat(b: ChatIn, u=Depends(current_user)):
-    return agent.chat(u, b.message)
+    try:
+        return agent.chat(u, b.message)
+    except (cm.GenieError, LLMError):
+        raise
+    except Exception as e:                      # unexpected: log the traceback, return a readable error
+        import traceback; traceback.print_exc()
+        return JSONResponse({"error": "AGENT_ERROR", "message": f"{type(e).__name__}: {e}"}, status_code=500)
 
 @app.post("/api/agent/reset")
 def api_reset(u=Depends(current_user)):
