@@ -19,6 +19,7 @@ async def lifespan(_):
 
 app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
 db.init()
+db.ensure_seeded()
 
 Diet = Literal["veg", "jain", "eggetarian", "nonveg"]
 

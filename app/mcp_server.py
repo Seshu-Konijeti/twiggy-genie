@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse
 
 from . import commerce as cm
+from . import sanitize as san
 from .security import user_from_token
 
 
@@ -128,7 +129,7 @@ def _user(ctx: Context):
 def _run(ctx, fn, *a, **k):
     u = _user(ctx)
     try:
-        return fn(u, *a, **k)
+        return san.clean_tree(fn(u, *a, **k))
     except cm.GenieError as e:
         raise ToolError(f"{e.code}: {e.message}")
 

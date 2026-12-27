@@ -21,7 +21,8 @@ def _call(base, key, model, messages, tools):
             last = f"network error: {e}"
         else:
             if r.status_code < 400:
-                return r.json()["choices"][0]["message"]
+                j = r.json(); msg = j["choices"][0]["message"]; msg["_usage"] = j.get("usage") or {}
+                return msg
             last = f"HTTP {r.status_code}: {r.text[:200]}"
             if r.status_code not in RETRY_CODES:
                 raise LLMError(f"{model} {last}")

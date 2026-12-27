@@ -7,6 +7,7 @@
 import json, re, time
 from . import commerce as cm
 from . import llm as llm_mod
+from . import sanitize as san
 
 MAX_STEPS = 8
 SESSIONS = {}      # user_id -> {"messages": [...], "pending": {...} | None}
@@ -71,7 +72,7 @@ def _exec(u, name, args):
     if not fn:
         return {"error": "UNKNOWN_TOOL", "message": f"'{name}' is not available. Orders are placed by the system only after the user says yes."}
     try:
-        return fn(u, **args)
+        return san.clean_tree(fn(u, **args))
     except cm.GenieError as e:
         return e.as_dict()
     except (TypeError, ValueError) as e:
@@ -119,7 +120,7 @@ def _context(u):
 def chat(u, text, llm=None):
     llm = llm or llm_mod.chat
     S, trace, t0 = _session(u), [], time.time()
-    out = {"reply": "", "trace": trace, "awaiting_confirmation": False, "order": None, "llm_calls": 0, "latency_ms": 0}
+    out = {"reply": "", "trace": trace, "awaiting_confirmation": False, "order": None, "llm_calls": 0, "latency_ms": 0, "prompt_tokens": 0, "completion_tokens": 0}
     S["messages"].append({"role": "user", "content": text})
     pend = S["pending"]
 
@@ -152,7 +153,7 @@ def chat(u, text, llm=None):
     # ---- tool loop ----
     for _ in range(MAX_STEPS):
         msgs = [{"role": "system", "content": SYSTEM + "\n" + _context(u)}] + S["messages"][-40:]
-        m = llm(msgs, TOOLS); out["llm_calls"] += 1; out["latency_ms"] = int((time.time() - t0) * 1000)
+        m = llm(msgs, TOOLS); out["llm_calls"] += 1; _u = m.pop("_usage", None) or {}; out["prompt_tokens"] += _u.get("prompt_tokens", 0); out["completion_tokens"] += _u.get("completion_tokens", 0); out["latency_ms"] = int((time.time() - t0) * 1000)
         calls = m.get("tool_calls") or []
         for i, c in enumerate(calls):
             c.setdefault("id", f"call_{len(S['messages'])}_{i}")

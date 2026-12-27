@@ -41,3 +41,16 @@ def conn():
 
 def init():
     c = conn(); c.executescript(SCHEMA); c.commit(); c.close()
+
+
+def ensure_seeded():
+    """Fresh deploys (ephemeral disk) load the dataset from ./data on first start."""
+    import os
+    c = conn(); n = c.execute("SELECT count(*) FROM restaurants").fetchone()[0]; c.close()
+    if n == 0:
+        folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
+        try:
+            from scripts.seed import main as seed_main
+            seed_main(folder)
+        except SystemExit:
+            pass
